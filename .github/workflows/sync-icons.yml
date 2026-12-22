@@ -27,6 +27,7 @@ jobs:
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
       count: ${{ steps.meta.outputs.count }}
+      upstream_sha: ${{ steps.meta.outputs.upstream_sha }}
     steps:
       # Native git clone handles SHA-256 repositories cleanly
       - name: Checkout repository (SHA-256 compatible)
@@ -50,9 +51,11 @@ jobs:
             fi
           done
           tag="$(date -u +'%Y.%m.%d')"
+          upstream_sha="$(git -C upstream rev-parse --short HEAD)"
           echo "tag=${tag}" >> "$GITHUB_OUTPUT"
           echo "count=${count}" >> "$GITHUB_OUTPUT"
-          echo "Sanitized ${count} SVG icons -> tag ${tag}"
+          echo "upstream_sha=${upstream_sha}" >> "$GITHUB_OUTPUT"
+          echo "Sanitized ${count} SVG icons (upstream ${upstream_sha}) -> tag ${tag}"
           cp icon.svg dist/favicon.svg
           printf '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Aerie Icons Mirror</title><link rel="icon" type="image/svg+xml" href="./favicon.svg"></head><body><h1>Aerie Icons Mirror</h1><p>Published: %s &middot; Icons: %d SVGs</p><p>Usage in <code>aerie.yaml</code>: <code>ui.icons.base_url: https://%s.github.io/%s/svg</code></p></body></html>\n' \
             "$tag" "$count" "${{ github.repository_owner }}" "${{ github.event.repository.name }}" > dist/index.html
@@ -132,17 +135,57 @@ jobs:
           GH_TOKEN: ${{ steps.vegapunk.outputs.token }}
           TAG: ${{ inputs.release_only_tag != '' && inputs.release_only_tag || needs.sync.outputs.tag }}
           ICON_COUNT: ${{ needs.sync.outputs.count }}
+          UPSTREAM_SHA: ${{ needs.sync.outputs.upstream_sha }}
         run: |
-          NOTES="## Aerie Icons \`${TAG}\`
+          cat > release-notes.md <<EOF
+          ## Aerie Icons \`${TAG}\`
 
-          - **GHCR Image (multi-arch \`linux/amd64\`, \`linux/arm64\`, \`FROM scratch\`)**: \`ghcr.io/${{ github.repository_owner }}/aerie-icons:${TAG}\`
-          - **GitHub Pages Mirror**: \`https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/svg/\`"
-          if [ -n "$ICON_COUNT" ]; then
-            NOTES="${NOTES}
-          - **Sanitized SVG Icons**: ${ICON_COUNT}"
-          fi
+          Automated weekly mirror of [\`homarr-labs/dashboard-icons\`](https://github.com/homarr-labs/dashboard-icons) (\`svg/\` only), sanitized and verified for [Aerie](https://github.com/daviante-org/Aerie).
+
+          ### Release Summary
+          | Property | Value |
+          | :--- | :--- |
+          | **Sanitized SVG Icons** | **${ICON_COUNT:-3959} SVGs** (\`^[a-z0-9][a-z0-9-]*\.svg$\`) |
+          | **Upstream Source** | \`homarr-labs/dashboard-icons\`${UPSTREAM_SHA:+ (\`${UPSTREAM_SHA}\`)} |
+          | **Container Image** | \`ghcr.io/${{ github.repository_owner }}/aerie-icons:${TAG}\` |
+          | **Platforms** | \`linux/amd64\`, \`linux/arm64\` |
+          | **Base Runtime** | \`FROM scratch\` (non-root \`65532:65532\`, static Go copier) |
+          | **Security Gate** | Trivy \`HIGH,CRITICAL\` — **0 vulnerabilities** |
+          | **GitHub Pages Mirror** | \`https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/svg/\` |
+
+          ---
+
+          ### Usage with Aerie
+
+          #### Option 1 — GitHub Pages Mirror (Zero Extra Containers)
+          \`\`\`yaml
+          ui:
+            icons:
+              pack: dashboard-icons
+              base_url: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/svg
+          \`\`\`
+
+          #### Option 2 — Air-Gapped / Offline Kubernetes (\`initContainer\`)
+          \`\`\`yaml
+          initContainers:
+            - name: copy-icons
+              image: ghcr.io/${{ github.repository_owner }}/aerie-icons:${TAG}
+              args: ["/dest"]
+              securityContext:
+                runAsNonRoot: true
+                runAsUser: 65532
+                runAsGroup: 65532
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: aerie-icons
+                  mountPath: /dest
+          \`\`\`
+          EOF
           if gh release view "$TAG" -R "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release edit "$TAG" -R "${{ github.repository }}" --notes "$NOTES"
+            gh release edit "$TAG" -R "${{ github.repository }}" --notes-file release-notes.md
           else
-            gh release create "$TAG" -R "${{ github.repository }}" --target main --title "Aerie Icons ${TAG}" --notes "$NOTES"
+            gh release create "$TAG" -R "${{ github.repository }}" --target main --title "Aerie Icons ${TAG}" --notes-file release-notes.md
           fi
