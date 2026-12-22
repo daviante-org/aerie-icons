@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="davianteGrad" x1="24" y1="64" x2="104" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#60a5fa"/>
+      <stop offset="52%" stop-color="#c084fc"/>
+      <stop offset="100%" stop-color="#fb7185"/>
+    </linearGradient>
+    <linearGradient id="orbitA" x1="14" y1="42" x2="114" y2="86" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#60a5fa" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#c084fc" stop-opacity="0.22"/>
+    </linearGradient>
+    <linearGradient id="orbitB" x1="14" y1="86" x2="114" y2="42" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#c084fc" stop-opacity="0.25"/>
+      <stop offset="100%" stop-color="#fb7185" stop-opacity="0.35"/>
+    </linearGradient>
+    <pattern id="microDots" width="12" height="12" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="0.7" fill="#ffffff" fill-opacity="0.06"/>
+    </pattern>
+  </defs>
+
+  <!-- Rounded obsidian card -->
+  <rect width="128" height="128" rx="28" fill="#0f1219"/>
+  <rect width="128" height="128" rx="28" fill="url(#microDots)"/>
+
+  <!-- Corner accent dots -->
+  <circle cx="20" cy="22" r="2" fill="#fb7185" opacity="0.85"/>
+  <circle cx="108" cy="26" r="1.8" fill="#4ade80" opacity="0.85"/>
+  <circle cx="24" cy="106" r="1.8" fill="#a78bfa" opacity="0.8"/>
+  <circle cx="106" cy="104" r="2" fill="#60a5fa" opacity="0.85"/>
+
+  <!-- Subtle dual orbital rings -->
+  <ellipse cx="64" cy="64" rx="48" ry="18" transform="rotate(-18 64 64)" stroke="url(#orbitA)" stroke-width="1.6"/>
+  <ellipse cx="64" cy="64" rx="48" ry="18" transform="rotate(18 64 64)" stroke="url(#orbitB)" stroke-width="1.6"/>
+
+  <!-- 2x2 Bento icon-pack tiles in daviante.org gradient -->
+  <rect x="34" y="34" width="25" height="25" rx="7" stroke="url(#davianteGrad)" stroke-width="5"/>
+  <rect x="69" y="34" width="25" height="25" rx="7" stroke="url(#davianteGrad)" stroke-width="5"/>
+  <rect x="34" y="69" width="25" height="25" rx="7" stroke="url(#davianteGrad)" stroke-width="5"/>
+  <rect x="69" y="69" width="25" height="25" rx="7" stroke="url(#davianteGrad)" stroke-width="5"/>
+
+  <!-- Signature glowing circuit node inside bottom-left tile -->
+  <line x1="46.5" y1="94" x2="46.5" y2="83" stroke="#60a5fa" stroke-width="3.5" stroke-linecap="round"/>
+  <circle cx="46.5" cy="80" r="4" fill="#60a5fa"/>
+</svg>
