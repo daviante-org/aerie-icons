@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "0 4 * * 1" # Weekly on Monday at 04:00 UTC
   workflow_dispatch:
+    inputs:
+      release_only_tag:
+        description: "Optional existing GHCR tag (e.g. 2026.12.22) to publish a GitHub Release as mr-vegapunk without rebuilding"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -17,9 +22,11 @@ concurrency:
 
 jobs:
   sync:
+    if: ${{ inputs.release_only_tag == '' }}
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
+      count: ${{ steps.meta.outputs.count }}
     steps:
       # Native git clone handles SHA-256 repositories cleanly
       - name: Checkout repository (SHA-256 compatible)
@@ -44,6 +51,7 @@ jobs:
           done
           tag="$(date -u +'%Y.%m.%d')"
           echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "count=${count}" >> "$GITHUB_OUTPUT"
           echo "Sanitized ${count} SVG icons -> tag ${tag}"
           cp icon.svg dist/favicon.svg
           printf '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Aerie Icons Mirror</title><link rel="icon" type="image/svg+xml" href="./favicon.svg"></head><body><h1>Aerie Icons Mirror</h1><p>Published: %s &middot; Icons: %d SVGs</p><p>Usage in <code>aerie.yaml</code>: <code>ui.icons.base_url: https://%s.github.io/%s/svg</code></p></body></html>\n' \
@@ -97,6 +105,7 @@ jobs:
 
   deploy-pages:
     needs: sync
+    if: ${{ inputs.release_only_tag == '' }}
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -105,3 +114,35 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+  release:
+    needs: [sync, deploy-pages]
+    if: ${{ always() && (inputs.release_only_tag != '' || (needs.sync.result == 'success' && needs.deploy-pages.result == 'success')) }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Mint mr-vegapunk release token
+        id: vegapunk
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.MR_VEGAPUNK_CLIENT_ID }}
+          private-key: ${{ secrets.MR_VEGAPUNK_PRIVATE_KEY }}
+
+      - name: Create or update GitHub Release as mr-vegapunk
+        env:
+          GH_TOKEN: ${{ steps.vegapunk.outputs.token }}
+          TAG: ${{ inputs.release_only_tag != '' && inputs.release_only_tag || needs.sync.outputs.tag }}
+          ICON_COUNT: ${{ needs.sync.outputs.count }}
+        run: |
+          NOTES="## Aerie Icons \`${TAG}\`
+
+          - **GHCR Image (multi-arch \`linux/amd64\`, \`linux/arm64\`, \`FROM scratch\`)**: \`ghcr.io/${{ github.repository_owner }}/aerie-icons:${TAG}\`
+          - **GitHub Pages Mirror**: \`https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/svg/\`"
+          if [ -n "$ICON_COUNT" ]; then
+            NOTES="${NOTES}
+          - **Sanitized SVG Icons**: ${ICON_COUNT}"
+          fi
+          if gh release view "$TAG" -R "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release edit "$TAG" -R "${{ github.repository }}" --notes "$NOTES"
+          else
+            gh release create "$TAG" -R "${{ github.repository }}" --target main --title "Aerie Icons ${TAG}" --notes "$NOTES"
+          fi
